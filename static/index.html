@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESS &amp; HSS Demand Forecasting Platform</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div>
+        <h1>Demand Forecasting Platform</h1>
+        <p class="subtitle">Synthetic Data Generation &middot; Lightweight Linear/Logistic ML &middot; PII Redaction &middot; Composite Thresholds</p>
+      </div>
+      <nav class="tabs" role="tablist">
+        <button class="tab-btn active" data-tab="ess" role="tab" aria-selected="true">ESS &middot; Flower POs</button>
+        <button class="tab-btn" data-tab="hss" role="tab" aria-selected="false">HSS &middot; Patient Risk</button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== ESS TAB ==================== -->
+    <section id="tab-ess" class="tab-panel active">
+      <div class="kpi-grid" id="ess-kpis"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Flower PO Forecast Calculator</h2>
+            <span class="badge">Linear Regression (Ridge)</span>
+          </div>
+          <form id="ess-form" class="form-grid">
+            <label>
+              Flower Type
+              <select name="flower_type" id="ess-flower"></select>
+            </label>
+            <label>
+              Distribution Hub
+              <select name="hub" id="ess-hub"></select>
+            </label>
+            <label>
+              Day of Week
+              <select name="day_of_week">
+                <option value="0">Monday</option>
+                <option value="1">Tuesday</option>
+                <option value="2">Wednesday</option>
+                <option value="3">Thursday</option>
+                <option value="4" selected>Friday</option>
+                <option value="5">Saturday</option>
+                <option value="6">Sunday</option>
+              </select>
+            </label>
+            <label>
+              Month
+              <input type="number" name="month" min="1" max="12" value="12" required />
+            </label>
+            <label>
+              Special Event / Holiday
+              <select name="is_special_event">
+                <option value="0" selected>No</option>
+                <option value="1">Yes (Event Spike)</option>
+              </select>
+            </label>
+            <label>
+              Avg Temperature (&deg;C)
+              <input type="number" step="0.5" name="avg_temp_c" value="22.0" required />
+            </label>
+            <label>
+              Prev Day Sales (stems)
+              <input type="number" name="prev_day_sales" value="210" min="0" required />
+            </label>
+            <label>
+              7-Day Avg Sales (stems)
+              <input type="number" step="0.5" name="rolling_7d_avg_sales" value="205" min="0" required />
+            </label>
+            <label>
+              Prev Day Wastage (stems)
+              <input type="number" name="prev_day_wastage" value="18" min="0" required />
+            </label>
+            <label>
+              Safety Buffer (%)
+              <input type="number" step="1" name="safety_buffer_pct" value="5" min="0" max="50" required />
+            </label>
+            <div class="form-actions full-width">
+              <button type="submit" class="btn-primary">Forecast Demand &amp; PO</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>PO Recommendation &amp; 7-Day Forecast</h2>
+          </div>
+          <div id="ess-result" class="result-strip"></div>
+          <div class="chart-box">
+            <canvas id="ess-forecast-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Avg Demand vs Wastage by Flower</h2>
+          </div>
+          <div class="chart-box">
+            <canvas id="ess-flower-chart"></canvas>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2>Linear Regression Feature Importance (ESS)</h2>
+          </div>
+          <div class="chart-box">
+            <canvas id="ess-importance-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Synthetic ESS Data &amp; Retraining</h2>
+          <div class="inline-controls">
+            <label class="inline-label">Days:
+              <input type="number" id="ess-retrain-days" value="60" min="14" max="730" />
+            </label>
+            <label class="inline-label">Seed:
+              <input type="number" id="ess-retrain-seed" value="42" />
+            </label>
+            <button id="ess-retrain-btn" class="btn-secondary" type="button">Regenerate &amp; Retrain</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="ess-table"></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== HSS TAB ==================== -->
+    <section id="tab-hss" class="tab-panel">
+      <div class="kpi-grid" id="hss-kpis"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Patient Device Readings</h2>
+            <div class="preset-group">
+              <button type="button" class="btn-chip" data-preset="stable">Stable</button>
+              <button type="button" class="btn-chip" data-preset="moderate">Moderate</button>
+              <button type="button" class="btn-chip" data-preset="critical">Critical</button>
+            </div>
+          </div>
+          <form id="hss-form" class="form-grid">
+            <label>
+              SpO2 (%)
+              <input type="number" step="0.1" name="spo2" value="93.0" min="50" max="100" required />
+            </label>
+            <label>
+              Systolic BP (mmHg)
+              <input type="number" step="1" name="systolic_bp" value="152" min="60" max="260" required />
+            </label>
+            <label>
+              Diastolic BP (mmHg)
+              <input type="number" step="1" name="diastolic_bp" value="94" min="30" max="160" required />
+            </label>
+            <label>
+              Heart Rate (bpm)
+              <input type="number" step="1" name="heart_rate" value="102" min="25" max="220" required />
+            </label>
+            <label>
+              Respiratory Rate (/min)
+              <input type="number" step="1" name="resp_rate" value="22" min="6" max="60" required />
+            </label>
+            <label>
+              Temperature (&deg;C)
+              <input type="number" step="0.1" name="temperature_c" value="37.9" min="33" max="43" required />
+            </label>
+            <label>
+              Patient Age (years)
+              <input type="number" step="1" name="age" value="62" min="1" max="120" required />
+            </label>
+            <div class="form-actions full-width">
+              <button type="submit" class="btn-primary">Assess Patient Risk</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Risk Assessment &amp; Triggered Rules</h2>
+            <span class="badge">Logistic Regression + Thresholds</span>
+          </div>
+          <div id="hss-result" class="hss-result-area"></div>
+          <div class="chart-box-sm">
+            <canvas id="hss-prob-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>Composite Multi-Reading Thresholds</h2>
+          </div>
+          <form id="threshold-form" class="threshold-grid">
+            <div class="threshold-section">
+              <h3>High Risk Rules</h3>
+              <label>Single: SpO2 &lt; (%) <input type="number" step="0.5" name="high_spo2_max" /></label>
+              <label>Combo 1: SpO2 &lt; (%) <input type="number" step="0.5" name="combo_spo2_max" /></label>
+              <label>Combo 1: AND Systolic BP &ge; <input type="number" step="1" name="combo_sbp_min" /></label>
+              <label>Combo 2: Systolic BP &ge; <input type="number" step="1" name="high_sbp_min" /></label>
+              <label>Combo 2: AND Heart Rate &ge; <input type="number" step="1" name="high_hr_min" /></label>
+              <label>Combo 3: Resp Rate &ge; <input type="number" step="1" name="high_rr_min" /></label>
+              <label>Combo 3: AND Temp &ge; (&deg;C) <input type="number" step="0.1" name="high_temp_min" /></label>
+            </div>
+            <div class="threshold-section">
+              <h3>Medium Risk Rules</h3>
+              <label>Single: SpO2 &lt; (%) <input type="number" step="0.5" name="med_spo2_max" /></label>
+              <label>Single: Systolic BP &ge; <input type="number" step="1" name="med_sbp_min" /></label>
+              <label>Combo: Heart Rate &ge; <input type="number" step="1" name="med_hr_min" /></label>
+              <label>Combo: AND Temp &ge; (&deg;C) <input type="number" step="0.1" name="med_temp_min" /></label>
+              <label>Single: Resp Rate &ge; <input type="number" step="1" name="med_rr_min" /></label>
+            </div>
+            <div class="form-actions full-width">
+              <button type="submit" class="btn-secondary">Apply Thresholds &amp; Retrain Model</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Logistic Regression Feature Importance (HSS)</h2>
+          </div>
+          <div class="chart-box">
+            <canvas id="hss-importance-chart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Patient PII De-identification (Regex + Optional Gemini LLM)</h2>
+          <span class="badge">HIPAA-Style PII Removal</span>
+        </div>
+        <div class="grid-2">
+          <div>
+            <div class="kpi-label" style="margin-bottom:6px;">Interactive Clinical Note PII Redactor</div>
+            <textarea id="pii-input" rows="4" style="width:100%;padding:10px;border:1px solid var(--border);border-radius:6px;font-family:inherit;font-size:0.86rem;">Patient Maya Patel, DOB 1968-05-14, phone 555-234-8899, email maya.patel@example.com, SSN 123-45-6789: SpO2 91.5%, BP 154/94, HR 104 bpm.</textarea>
+            <div class="inline-controls" style="margin-top:8px;">
+              <label class="inline-label" style="cursor:pointer;">
+                <input type="checkbox" id="pii-use-gemini" style="width:auto;" /> Use Gemini LLM (falls back to regex if no key)
+              </label>
+              <input type="password" id="pii-gemini-key" placeholder="Optional GEMINI_API_KEY" style="max-width:210px;" />
+              <button type="button" id="pii-redact-btn" class="btn-secondary">Redact PII</button>
+            </div>
+            <div id="pii-output" class="result-box" style="margin-top:10px;font-size:0.84rem;"></div>
+          </div>
+          <div>
+            <div class="kpi-label" style="margin-bottom:6px;">Synthetic Dataset PII Stripping Preview</div>
+            <div id="pii-preview-box" style="font-size:0.8rem;display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>De-identified Patient Device Readings</h2>
+          <div class="inline-controls">
+            <label class="inline-label">Records:
+              <input type="number" id="hss-retrain-records" value="400" min="100" max="10000" />
+            </label>
+            <label class="inline-label">Seed:
+              <input type="number" id="hss-retrain-seed" value="42" />
+            </label>
+            <button id="hss-retrain-btn" class="btn-secondary" type="button">Regenerate &amp; Retrain</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="hss-table"></table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" aria-live="polite"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>
+
